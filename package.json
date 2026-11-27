@@ -24,6 +24,7 @@
     "desktop:build:arch": "electron-builder --linux pacman --x64 --publish never",
     "desktop:build:linux": "electron-builder --linux AppImage deb rpm pacman --x64 --publish never",
     "desktop:build:portable": "electron-builder --win portable --x64 --publish never",
+    "desktop:build:mac": "electron-builder --mac dmg --publish never",
     "desktop:build:all": "npm run desktop:build:nsis && npm run desktop:build:portable",
     "postinstall": "node ./scripts/postinstall.cjs",
     "check": "node scripts/check.mjs",
@@ -223,7 +224,15 @@
       "target": [
         "dmg"
       ],
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "category": "public.app-category.music",
+      "artifactName": "Gharmonize-${version}-mac-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "Gharmonize ${version}"
     }
   },
   "allowScripts": {
