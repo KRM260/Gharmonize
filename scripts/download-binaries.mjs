@@ -393,7 +393,7 @@ async function resolveBtbnStableArchiveUrl() {
       throw new Error(`No BtbN stable FFmpeg target for ${PLATFORM}/${ARCH}`);
     }
 
-    const res = await fetch('https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest', {
+    const res = await fetch('https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest', {
       headers: {
         'User-Agent': 'Gharmonize-Binary-Downloader',
         'Accept': 'application/vnd.github+json'
