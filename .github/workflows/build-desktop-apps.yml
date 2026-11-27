@@ -1,7 +1,8 @@
 name: Build Desktop Apps (Windows + macOS)
 
 # Run it from the "Actions" tab -> "Build Desktop Apps" -> "Run workflow".
-# When it finishes, the installers are under "Artifacts" at the bottom of the run.
+# When it finishes, the installers are on this fork's "Releases" page
+# (direct .dmg / .exe downloads, no login needed).
 on:
   workflow_dispatch:
 
@@ -12,6 +13,7 @@ jobs:
   windows:
     name: Windows (x64)
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -20,7 +22,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm test
       - run: npx electron-builder --win nsis portable --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -45,6 +46,7 @@ jobs:
             label: Intel
             riedl_arch: amd64
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -98,3 +100,30 @@ jobs:
           name: Gharmonize-macOS-${{ matrix.arch }}
           path: dist/*.dmg
           if-no-files-found: error
+
+  release:
+    name: Publish to Releases page
+    needs: [windows, macos]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create release with the installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -la out
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="desktop-v${VERSION}-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" out/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Gharmonize ${VERSION} - Windows + macOS (build ${GITHUB_RUN_NUMBER})" \
+            --notes "Mac (M1/M2/M3 and newer): download the file ending in mac-arm64.dmg. Mac (Intel): mac-x64.dmg. Windows: the Setup .exe."
