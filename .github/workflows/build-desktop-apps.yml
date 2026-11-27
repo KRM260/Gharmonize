@@ -1,0 +1,100 @@
+name: Build Desktop Apps (Windows + macOS)
+
+# Run it from the "Actions" tab -> "Build Desktop Apps" -> "Run workflow".
+# When it finishes, the installers are under "Artifacts" at the bottom of the run.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npx electron-builder --win nsis portable --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Gharmonize-Windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            label: Apple Silicon
+            riedl_arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+            label: Intel
+            riedl_arch: amd64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+      # BtbN (the FFmpeg source used on Windows/Linux) has no macOS builds, so a
+      # static, checksum-verified macOS FFmpeg / FFprobe is bundled into the app.
+      - name: Bundle static FFmpeg / FFprobe for macOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/bin
+          fetch_tool () {
+            local tool="$1"
+            local url effective sum expected
+            url="https://ffmpeg.martin-riedl.de/redirect/latest/macos/${{ matrix.riedl_arch }}/release/${tool}.zip"
+            effective=$(curl -fsSL -o "/tmp/${tool}.zip" -w '%{url_effective}' "$url")
+            echo "${tool}: downloaded ${effective}"
+            expected=$(curl -fsSL "${effective}.sha256" | awk '{print $1}' | tr 'A-F' 'a-f')
+            sum=$(shasum -a 256 "/tmp/${tool}.zip" | awk '{print $1}')
+            if [ -z "$expected" ] || [ "$sum" != "$expected" ]; then
+              echo "::error::${tool}: SHA-256 mismatch (expected '${expected}', got '${sum}')"
+              exit 1
+            fi
+            echo "${tool}: SHA-256 verified"
+            unzip -o -q "/tmp/${tool}.zip" -d "/tmp/${tool}-x"
+            find "/tmp/${tool}-x" -type f -name "${tool}" -exec cp {} "build/bin/${tool}" \;
+            chmod 755 "build/bin/${tool}"
+            xattr -c "build/bin/${tool}" || true
+            codesign --force --sign - "build/bin/${tool}"
+          }
+          fetch_tool ffmpeg
+          fetch_tool ffprobe
+          file build/bin/ffmpeg
+          build/bin/ffmpeg -hide_banner -version | head -1
+
+      - name: Bundle yt-dlp and deno
+        run: npm run download:binaries -- --no-path
+
+      - name: Build macOS app (.dmg)
+        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Gharmonize-macOS-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
