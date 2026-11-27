@@ -210,3 +210,12 @@ test('bundled tray assets and translated menus are included by the desktop packa
     }
   }
 });
+
+test('macOS downscales the original app icon to menu-bar size instead of using the full-resolution file', () => {
+  const f = fixture('darwin');
+  const image = f.manager.getImage();
+  assert.notEqual(image, '/fixture/icon.original');
+  assert.deepEqual(f.loads, ['/fixture/icon.original']);
+  assert.equal(image.representations[0].buffer.width, 18);
+  assert.equal(image.representations.at(-1).buffer.width, 72);
+});
