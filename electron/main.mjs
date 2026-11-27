@@ -1066,11 +1066,17 @@ function buildAndShowContextMenu(win, params) {
 // Creates app menu for the Electron runtime bridge.
 function createAppMenu(win) {
   const template = [];
+  // macOS routes Cmd+C/V/X/A/Z, Cmd+Q and window shortcuts through the menu
+  // bar, so a Help-only menu would break copy/paste in every text field.
+  if (process.platform === 'darwin') {
+    template.push({ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' });
+  }
   const projectUrl = 'https://github.com/G-grbz/Gharmonize';
   const licenseUrl = 'https://github.com/G-grbz/Gharmonize/blob/main/LICENSE.md';
 
   template.push({
     label: 'Help',
+    ...(process.platform === 'darwin' ? { role: 'help' } : {}),
     submenu: [
       {
         label: 'About Gharmonize',
