@@ -29,14 +29,18 @@ export function createTrayIconManager({ nativeImage, nativeTheme, platform,
 
   function getImage() {
     const variant = trayIconVariant(mode, nativeTheme, platform);
-    if (variant === 'original') return originalIconPath;
+    // The macOS menu bar shows tray images at their native size, so the
+    // full-resolution app icon must be downscaled like the other variants.
+    if (variant === 'original' && platform !== 'darwin') return originalIconPath;
     if (images.has(variant)) return images.get(variant);
     try {
       // Only allowlisted variants reach the filesystem; preferences are not paths.
-      const source = nativeImage.createFromPath(path.join(assetDir, `gharmonize-tray-${variant}.png`));
+      const source = nativeImage.createFromPath(variant === 'original'
+        ? originalIconPath
+        : path.join(assetDir, `gharmonize-tray-${variant}.png`));
       if (source.isEmpty()) throw new Error(`Empty ${variant} tray icon`);
       const image = nativeImage.createEmpty();
-      const size = platform === 'win32' ? 16 : 24;
+      const size = platform === 'win32' ? 16 : platform === 'darwin' ? 18 : 24;
       for (const scaleFactor of [1, 1.25, 1.5, 2, 3, 4]) {
         const pixels = Math.round(size * scaleFactor);
         image.addRepresentation({ scaleFactor, buffer: source.resize({
