@@ -507,8 +507,17 @@ async function downloadToFile(url, filePath, headers = HTTP_HEADERS, expectedDig
 }
 
 // Returns latest release payload from GitHub for web binary cache.
+// BtbN publishes dated "autobuild-*" releases alongside a floating release
+// tagged "latest". GitHub's /releases/latest can point at the newest dated
+// build, whose asset names lack the "-latest-" token the FFmpeg matchers expect,
+// so FFmpeg is always resolved from the fixed "latest" tag.
+const RELEASE_TAG_OVERRIDES = { "BtbN/FFmpeg-Builds": "latest" };
+
 async function fetchLatestRelease(ownerRepo) {
-  const url = `https://api.github.com/repos/${ownerRepo}/releases/latest`;
+  const fixedTag = RELEASE_TAG_OVERRIDES[ownerRepo];
+  const url = fixedTag
+    ? `https://api.github.com/repos/${ownerRepo}/releases/tags/${encodeURIComponent(fixedTag)}`
+    : `https://api.github.com/repos/${ownerRepo}/releases/latest`;
   const res = await fetchWithTimeout(url, { headers: GH_HEADERS });
   if (!res.ok) {
     throw new Error(`GitHub API failed (${res.status} ${res.statusText})`);
