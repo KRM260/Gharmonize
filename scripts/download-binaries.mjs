@@ -337,6 +337,26 @@ const DEFAULTS = {
   }
 };
 
+DEFAULTS.darwin = {
+  // BtbN does not publish macOS builds. The macOS release workflow places a
+  // checksum-verified static FFmpeg / FFprobe in build/bin before this runs;
+  // set GHARMONIZE_FFMPEG_URL / GHARMONIZE_FFPROBE_URL to override.
+  ffmpeg: { url: null, source: 'prebundled', type: 'zip', find: 'ffmpeg' },
+  ffprobe: { url: null, source: 'prebundled', type: 'zip', find: 'ffprobe' },
+  ytdlp: {
+    url: 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.07.04/yt-dlp_macos',
+    type: 'direct',
+    out: 'yt-dlp'
+  },
+  deno: {
+    url: ARCH === 'arm64'
+      ? 'https://github.com/denoland/deno/releases/download/v2.9.5/deno-aarch64-apple-darwin.zip'
+      : 'https://github.com/denoland/deno/releases/download/v2.9.5/deno-x86_64-apple-darwin.zip',
+    type: 'zip',
+    find: 'deno'
+  }
+};
+
 const TOOL_ORDER = ['ffmpeg', 'ffprobe', 'mkvmerge', 'ytdlp', 'deno'];
 
 
@@ -423,6 +443,17 @@ async function processTool(tool) {
     return;
   }
 
+  const outName =
+    PLATFORM === 'win32'
+      ? (tool === 'ytdlp' ? 'yt-dlp.exe' : `${tool}.exe`)
+      : (defaults.out || (tool === 'ytdlp' ? 'yt-dlp' : tool));
+
+  const existingPath = path.join(TARGET_DIR, outName);
+  if (fs.existsSync(existingPath)) {
+    log(`${tool}: already exists at ${existingPath}, skipping`);
+    return;
+  }
+
   const envVarName = `GHARMONIZE_${tool.toUpperCase()}_URL`;
   const envDigestName = `GHARMONIZE_${tool.toUpperCase()}_SHA256`;
   const envUrl = process.env[envVarName];
@@ -443,17 +474,8 @@ async function processTool(tool) {
     }
   }
 
-  const outName =
-    PLATFORM === 'win32'
-      ? (tool === 'ytdlp' ? 'yt-dlp.exe' : `${tool}.exe`)
-      : (defaults.out || (tool === 'ytdlp' ? 'yt-dlp' : tool));
 
   const outPath = path.join(TARGET_DIR, outName);
-
-  if (fs.existsSync(outPath)) {
-    log(`${tool}: already exists at ${outPath}, skipping`);
-    return;
-  }
 
   await ensureDir(TARGET_DIR);
 
