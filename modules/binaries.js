@@ -1487,9 +1487,38 @@ async function downloadNvencCompatibleArchive(latestRelease, rejectedAsset, avai
   throw new Error(`No archived FFmpeg pair passed the NVENC runtime probe: ${lastError?.message || "no verified archive available"}`);
 }
 
+// macOS (and any other platform BtbN does not build for) has no managed FFmpeg
+// download source. Desktop builds bundle a verified FFmpeg / FFprobe pair in
+// resources/bin at build time; source checkouts fall back to the host PATH.
+async function resolveBundledFfmpegPair() {
+  const dirs = [PACKAGED_BIN_DIR, DEV_BIN_DIR].filter(Boolean);
+  for (const dir of dirs) {
+    const pair = {
+      ffmpegPath: path.join(dir, pickExeName("ffmpeg")),
+      ffprobePath: path.join(dir, pickExeName("ffprobe")),
+      source: "bundled",
+      assetName: ""
+    };
+    if (!isExecutable(pair.ffmpegPath) || !isExecutable(pair.ffprobePath)) continue;
+    const inspected = await inspectPairMaybe(pair);
+    if (inspected?.validation?.basic) return inspected;
+  }
+  return null;
+}
+
 // Ensures a tested BtbN FFmpeg release build and preserves a last-known-good pair.
 async function ensureLatestFfmpegTools(meta, options = {}) {
   const force = !!options.force;
+  if (!FFMPEG_RELEASE_TARGETS?.[process.platform]?.[process.arch]) {
+    const bundled = await resolveBundledFfmpegPair();
+    if (!bundled) return null;
+    return {
+      ffmpegPath: bundled.ffmpegPath,
+      ffprobePath: bundled.ffprobePath,
+      source: "bundled",
+      validation: bundled.validation
+    };
+  }
   const ffmpegChannel = getFfmpegChannel();
   let currentPair = allowedDesktopFfmpegPair(activeFfmpegPairFromMeta(meta));
   let lkgPair = allowedDesktopFfmpegPair(lastKnownGoodPairFromMeta(meta));
